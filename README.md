@@ -8,11 +8,23 @@ jest też zodiak tropikalny.
 
 - geokodowanie miejscowości oraz wyznaczanie strefy czasowej,
 - konwersja lokalnej godziny urodzenia na UTC z uwzględnieniem DST,
-- pozycje Słońca, Księżyca, planet, North Node (Rahu) i South Node (Ketu),
+- klasyczne pozycje Słońca, Księżyca, planet, North Node i South Node,
+- dokładny Ascendent w interfejsie i w CSV,
+- wyłącznie zodiak siderealny Lahiri,
+- wykres diamentowy w stylu Jyotish z planetami rozmieszczonymi w domach,
+- pełny zestaw wykresów D1–D60 w jednym widoku,
+- CSV zawiera każdy dom każdego wykresu oraz planety znajdujące się w tym domu,
+- domy Jyotish używają znaków całych, a numer znaku następuje kolejno od ascendentu,
+- etykieta `H1 · Libra` oznacza dom 1 zajmowany przez znak Libra,
+- bez Urana, Neptuna i Plutona, które nie są częścią klasycznej Jyotish,
 - obliczanie domu (system Placidus),
 - wykrywanie głównych aspektów,
-- interaktywny wykres oraz jeden wspólny plik CSV z pozycjami i aspektami,
+- eksport CSV w formacie tabeli Vedic: metadata, obiekty, nakshatry, pady,
+  domy i planety w każdym domu dla wszystkich wykresów D,
+- brak kolumny retrogradacji w eksporcie,
 - opis fazy Księżyca wraz z procentem oświetlenia w interfejsie i na końcu CSV,
+- kąty w interfejsie są prezentowane w stopniach, minutach i sekundach,
+- CSV zachowuje kąty jako liczby dziesiętne do analiz,
 - nazwa pliku zawiera identyfikator ustawienia, np.
   `1990-01-01_1230_Warsaw.csv`.
 

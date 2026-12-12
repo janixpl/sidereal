@@ -24,6 +24,63 @@ ZODIAC_SIGNS = (
     "Pisces",
 )
 
+SIGN_LORDS = (
+    "Mars",
+    "Venus",
+    "Mercury",
+    "Moon",
+    "Sun",
+    "Mercury",
+    "Venus",
+    "Mars",
+    "Jupiter",
+    "Saturn",
+    "Saturn",
+    "Jupiter",
+)
+
+NAKSHATRA_NAMES = (
+    "Aszwini",
+    "Bharani",
+    "Krittika",
+    "Rohini",
+    "Mrigaszira",
+    "Ardra",
+    "Punarwasu",
+    "Puszja",
+    "Aszlesza",
+    "Magha",
+    "Purwa Falguni",
+    "Uttara Falguni",
+    "Hasta",
+    "Chitra",
+    "Swati",
+    "Wiszakha",
+    "Anuradha",
+    "Dżesztha",
+    "Mula",
+    "Purwa Aszadha",
+    "Uttara Aszadha",
+    "Śrawana",
+    "Dhanishta",
+    "Szatabhisza",
+    "Purwa Bhadrapada",
+    "Uttara Bhadrapada",
+    "Rewati",
+)
+
+NAKSHATRA_LORDS = (
+    "Ketu",
+    "Venus",
+    "Sun",
+    "Moon",
+    "Mars",
+    "Rahu",
+    "Jupiter",
+    "Saturn",
+    "Mercury",
+)
+
 PLANETS: Dict[str, int] = {
     "Sun": swe.SUN,
     "Moon": swe.MOON,
@@ -32,9 +89,6 @@ PLANETS: Dict[str, int] = {
     "Mars": swe.MARS,
     "Jupiter": swe.JUPITER,
     "Saturn": swe.SATURN,
-    "Uranus": swe.URANUS,
-    "Neptune": swe.NEPTUNE,
-    "Pluto": swe.PLUTO,
     "North Node": swe.MEAN_NODE,
 }
 
@@ -73,6 +127,13 @@ class PlanetPosition:
 
 
 @dataclass(frozen=True)
+class Ascendant:
+    longitude: float
+    sign: str
+    degree_in_sign: float
+
+
+@dataclass(frozen=True)
 class Aspect:
     planet_a: str
     planet_b: str
@@ -90,6 +151,13 @@ class MoonPhase:
 
 
 @dataclass(frozen=True)
+class DivisionalChart:
+    name: str
+    positions: Tuple[PlanetPosition, ...]
+    ascendant: Ascendant
+
+
+@dataclass(frozen=True)
 class ChartData:
     birth_utc: datetime
     julian_day: float
@@ -97,6 +165,8 @@ class ChartData:
     ayanamsa: str
     positions: Tuple[PlanetPosition, ...]
     houses: Tuple[float, ...]
+    ascendant: Ascendant
+    divisional_charts: Dict[str, DivisionalChart]
     aspects: Tuple[Aspect, ...]
     moon_phase: MoonPhase
 
@@ -135,6 +205,26 @@ def _zodiac_position(longitude: float) -> Tuple[str, float]:
     normalized = longitude % 360.0
     sign_index = int(normalized // 30.0)
     return ZODIAC_SIGNS[sign_index], normalized % 30.0
+
+
+def nakshatra_for_longitude(longitude: float) -> Tuple[str, str, int]:
+    """Return nakshatra name, ruler and 1-based pada."""
+    normalized = longitude % 360.0
+    nakshatra_span = 360.0 / 27.0
+    nakshatra_index = int(normalized // nakshatra_span)
+    position_in_nakshatra = normalized - nakshatra_index * nakshatra_span
+    pada = int(position_in_nakshatra // (nakshatra_span / 4.0)) + 1
+    return (
+        f"{nakshatra_index + 1}.{NAKSHATRA_NAMES[nakshatra_index]}",
+        NAKSHATRA_LORDS[nakshatra_index % 9],
+        pada,
+    )
+
+
+def sign_lord_for_longitude(longitude: float) -> str:
+    """Return the traditional ruler of a zodiac sign."""
+    sign_index = int(longitude % 360.0 // 30.0)
+    return SIGN_LORDS[sign_index]
 
 
 def _planet_positions(julian_day: float, flags: int) -> Tuple[PlanetPosition, ...]:
@@ -238,6 +328,206 @@ def calculate_moon_phase(
     )
 
 
+DIVISIONAL_CHARTS = {
+    "D2": "Hora",
+    "D3": "Drekkana",
+    "D4": "Chaturthamsha",
+    "D5": "Panchamsha",
+    "D6": "Shashthamsha",
+    "D7": "Saptamsa",
+    "D8": "Ashtamsha",
+    "D9": "Navamsa",
+    "D10": "Dasamsa",
+    "D11": "Ekadamsha",
+    "D12": "Dwadasamsa",
+    "D16": "Shodashamsha",
+    "D20": "Vimshamsha",
+    "D24": "Chaturvimshamsha",
+    "D27": "Saptavimshamsha",
+    "D30": "Trimshamsha",
+    "D40": "Khavedamsha",
+    "D45": "Akshavedamsha",
+    "D60": "Shashtiamsha",
+}
+
+
+def _sign_modality(sign_index: int) -> str:
+    if sign_index % 3 == 0:
+        return "Movable"
+    if sign_index % 3 == 1:
+        return "Fixed"
+    return "Dual"
+
+
+def _sign_element(sign_index: int) -> str:
+    return ("Fire", "Earth", "Air", "Water")[sign_index % 4]
+
+
+def _varga_sign_number(
+    sign_index: int, degree: float, divisions: int
+) -> int:
+    """Return a 1-based sign number for a Parashara Varga."""
+    sign_number = sign_index + 1
+    part_size = 30.0 / divisions
+    part_index = int(degree // part_size)
+
+    if divisions == 2:
+        if sign_number % 2 == 1:
+            return 5 if degree < 15.0 else 4
+        return 4 if degree < 15.0 else 5
+
+    if divisions == 3:
+        return (sign_index + (0, 4, 8)[part_index]) % 12 + 1
+
+    if divisions == 4:
+        return (sign_index + (0, 3, 6, 9)[part_index]) % 12 + 1
+
+    if divisions == 5:
+        starts = (
+            (1, 11, 9, 3, 7)
+            if sign_number % 2 == 1
+            else (2, 6, 12, 4, 8)
+        )
+        return starts[part_index]
+
+    if divisions == 6:
+        return (sign_index + part_index) % 12 + 1
+
+    if divisions == 7:
+        offset = 0 if sign_number % 2 == 1 else 6
+        return (sign_index + offset + part_index) % 12 + 1
+
+    if divisions == 8:
+        modality = _sign_modality(sign_index)
+        start = {"Movable": 1, "Fixed": 9, "Dual": 5}[modality]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 9:
+        element = _sign_element(sign_index)
+        start = {"Fire": 1, "Earth": 10, "Air": 7, "Water": 4}[element]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 10:
+        offset = 0 if sign_number % 2 == 1 else 8
+        return (sign_index + offset + part_index) % 12 + 1
+
+    if divisions == 11:
+        return (sign_index + part_index) % 12 + 1
+
+    if divisions == 12:
+        return (sign_index + part_index) % 12 + 1
+
+    if divisions == 16:
+        modality = _sign_modality(sign_index)
+        start = {"Movable": 1, "Fixed": 5, "Dual": 9}[modality]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 20:
+        modality = _sign_modality(sign_index)
+        start = {"Movable": 1, "Fixed": 9, "Dual": 5}[modality]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 24:
+        start = 5 if sign_number % 2 == 1 else 4
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 27:
+        element = _sign_element(sign_index)
+        start = {"Fire": 1, "Earth": 4, "Air": 7, "Water": 10}[element]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 30:
+        if sign_number % 2 == 1:
+            if degree < 5:
+                return 1
+            if degree < 10:
+                return 11
+            if degree < 18:
+                return 9
+            if degree < 25:
+                return 3
+            return 7
+        if degree < 5:
+            return 2
+        if degree < 12:
+            return 6
+        if degree < 20:
+            return 12
+        if degree < 25:
+            return 10
+        return 8
+
+    if divisions == 40:
+        start = 1 if sign_number % 2 == 1 else 7
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 45:
+        modality = _sign_modality(sign_index)
+        start = {"Movable": 1, "Fixed": 5, "Dual": 9}[modality]
+        return (start - 1 + part_index) % 12 + 1
+
+    if divisions == 60:
+        offset = 0 if sign_number % 2 == 1 else 6
+        return (sign_index + offset + part_index) % 12 + 1
+
+    raise ValueError(f"Unsupported divisional chart: D{divisions}")
+
+
+def _divisional_longitude(longitude: float, divisions: int) -> float:
+    """Return a longitude transformed to one of the Varga charts."""
+    sign_index = int(longitude // 30.0)
+    degree = longitude % 30.0
+
+    result_sign = _varga_sign_number(sign_index, degree, divisions) - 1
+    if divisions == 30:
+        return result_sign * 30.0 + degree
+
+    part_size = 30.0 / divisions
+    part_index = int(degree // part_size)
+    remainder = degree - part_index * part_size
+    return result_sign * 30.0 + remainder * divisions
+
+
+def calculate_divisional_chart(
+    name: str,
+    divisions: int,
+    positions: Tuple[PlanetPosition, ...],
+    ascendant: Ascendant,
+) -> DivisionalChart:
+    """Calculate one divisional chart from exact sidereal positions."""
+    divisional_positions = []
+    for position in positions:
+        longitude = _divisional_longitude(position.longitude, divisions)
+        sign, degree = _zodiac_position(longitude)
+        divisional_positions.append(
+            PlanetPosition(
+                name=position.name,
+                longitude=longitude,
+                latitude=position.latitude,
+                distance=position.distance,
+                speed=position.speed,
+                sign=sign,
+                degree_in_sign=degree,
+            )
+        )
+
+    ascendant_longitude = _divisional_longitude(
+        ascendant.longitude, divisions
+    )
+    ascendant_sign, ascendant_degree = _zodiac_position(
+        ascendant_longitude
+    )
+    return DivisionalChart(
+        name=name,
+        positions=tuple(divisional_positions),
+        ascendant=Ascendant(
+            longitude=ascendant_longitude,
+            sign=ascendant_sign,
+            degree_in_sign=ascendant_degree,
+        ),
+    )
+
+
 def calculate_chart(
     birth: BirthData,
     zodiac: str = "sidereal",
@@ -270,10 +560,25 @@ def calculate_chart(
         b"P",
         house_flags,
     )
+    ascendant_sign, ascendant_degree = _zodiac_position(cusps[0])
+    ascendant = Ascendant(
+        longitude=cusps[0],
+        sign=ascendant_sign,
+        degree_in_sign=ascendant_degree,
+    )
     aspects = calculate_aspects(positions)
     sun = next(position for position in positions if position.name == "Sun")
     moon = next(position for position in positions if position.name == "Moon")
     moon_phase = calculate_moon_phase(sun.longitude, moon.longitude)
+    divisional_charts = {
+        chart_id: calculate_divisional_chart(
+            chart_name,
+            int(chart_id[1:]),
+            positions,
+            ascendant,
+        )
+        for chart_id, chart_name in DIVISIONAL_CHARTS.items()
+    }
 
     return ChartData(
         birth_utc=birth_utc,
@@ -282,6 +587,8 @@ def calculate_chart(
         ayanamsa=ayanamsa_name if zodiac == "sidereal" else "none",
         positions=positions,
         houses=tuple(cusps),
+        ascendant=ascendant,
+        divisional_charts=divisional_charts,
         aspects=aspects,
         moon_phase=moon_phase,
     )
